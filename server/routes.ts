@@ -10,11 +10,26 @@ import { insertMcrFileSchema, insertProjectSchema, insertPatternSchema, insertCo
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Ensure mock user exists in database
+  const mockUserId = "user_123";
+  const mockUser = await storage.getUser(mockUserId);
+  
+  if (!mockUser) {
+    console.log("Creating mock user for development...");
+    await storage.createUser({
+      id: mockUserId,
+      username: "demo_user",
+      email: "demo@example.com",
+      password: "demo_password" // This is just for development
+    });
+    console.log("Mock user created successfully");
+  }
+
   // Mock auth middleware - replace with real auth
   app.use((req, res, next) => {
     // Mock user session
     (req as any).user = {
-      id: "user_123",
+      id: mockUserId,
       username: "demo_user",
       email: "demo@example.com"
     };
@@ -164,8 +179,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const uploadedFiles = [];
 
         for (const file of files) {
+          // Validate file content is not empty
+          if (file.size === 0) {
+            return res.status(400).json({ 
+              message: `File '${file.originalname}' is empty` 
+            });
+          }
+
+          // Validate file size (additional check beyond multer limits)
+          if (file.size > 50 * 1024 * 1024) { // 50MB
+            return res.status(400).json({ 
+              message: `File '${file.originalname}' exceeds 50MB limit` 
+            });
+          }
+
           const content = file.buffer.toString('utf-8');
           const format = file.originalname.split('.').pop()?.toLowerCase() || 'unknown';
+          
+          // Validate content is readable text
+          if (content.includes('\0')) {
+            return res.status(400).json({ 
+              message: `File '${file.originalname}' appears to be binary, only text files are allowed` 
+            });
+          }
           
           const fileData = insertMcrFileSchema.parse({
             filename: file.originalname,
@@ -175,7 +211,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             format,
             projectId: projectId || null,
             userId: user.id,
-            analysisStatus: autoAnalysis === 'true' ? 'pending' : 'pending',
+            analysisStatus: autoAnalysis === 'true' ? 'queued' : 'pending',
             validationStatus: 'pending'
           });
 
@@ -186,9 +222,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             // Start analysis asynchronously
             setImmediate(async () => {
               try {
+                // Update status to analyzing before starting
+                await storage.updateMcrFile(savedFile.id, { analysisStatus: 'analyzing' });
                 await analyzeFile(savedFile.id, content, file.originalname);
               } catch (error) {
                 console.error(`Analysis failed for file ${savedFile.id}:`, error);
+                // Ensure status is updated to failed on error
+                await storage.updateMcrFile(savedFile.id, { analysisStatus: 'failed' });
               }
             });
           }
