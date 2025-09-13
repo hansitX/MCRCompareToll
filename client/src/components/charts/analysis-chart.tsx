@@ -1,20 +1,69 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { useQuery } from "@tanstack/react-query";
+import { Skeleton } from "@/components/ui/skeleton";
 
-const mockData = [
-  { date: "Mon", filesProcessed: 12, patternsFound: 8, optimizations: 5 },
-  { date: "Tue", filesProcessed: 19, patternsFound: 15, optimizations: 9 },
-  { date: "Wed", filesProcessed: 8, patternsFound: 6, optimizations: 3 },
-  { date: "Thu", filesProcessed: 15, patternsFound: 12, optimizations: 8 },
-  { date: "Fri", filesProcessed: 22, patternsFound: 18, optimizations: 12 },
-  { date: "Sat", filesProcessed: 7, patternsFound: 5, optimizations: 2 },
-  { date: "Sun", filesProcessed: 4, patternsFound: 3, optimizations: 1 },
-];
+interface TimeseriesData {
+  date: string;
+  filesProcessed: number;
+  patternsFound: number;
+  optimizations: number;
+}
 
-export default function AnalysisChart() {
+interface AnalysisChartProps {
+  timeRange?: string;
+}
+
+function formatChartData(data: TimeseriesData[]) {
+  return data.map(item => {
+    const date = new Date(item.date);
+    const shortDate = date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric' 
+    });
+    
+    return {
+      date: shortDate,
+      filesProcessed: item.filesProcessed,
+      patternsFound: item.patternsFound,
+      optimizations: item.optimizations,
+    };
+  });
+}
+
+export default function AnalysisChart({ timeRange = "7d" }: AnalysisChartProps) {
+  const { data, isLoading, error } = useQuery<TimeseriesData[]>({
+    queryKey: ["/api/analytics/timeseries", timeRange],
+    queryFn: async () => {
+      const response = await fetch(`/api/analytics/timeseries?range=${timeRange}`);
+      if (!response.ok) {
+        throw new Error("Failed to fetch timeseries data");
+      }
+      return response.json();
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="h-64 space-y-2" data-testid="analysis-chart-loading">
+        <Skeleton className="h-6 w-32" />
+        <Skeleton className="h-52 w-full" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="h-64 flex items-center justify-center text-muted-foreground" data-testid="analysis-chart-error">
+        <p>Failed to load analytics data. Please try again later.</p>
+      </div>
+    );
+  }
+
+  const chartData = data ? formatChartData(data) : [];
   return (
     <div className="h-64" data-testid="analysis-chart">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={mockData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+        <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(215 28% 17%)" />
           <XAxis 
             dataKey="date" 

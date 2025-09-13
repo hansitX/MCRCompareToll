@@ -47,6 +47,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Timeseries analytics endpoint
+  app.get("/api/analytics/timeseries", async (req, res) => {
+    try {
+      const user = (req as any).user;
+      const { range } = req.query;
+      
+      // Parse the range parameter (e.g., "7d", "30d", "90d")
+      let days = 7; // default
+      if (typeof range === 'string') {
+        const match = range.match(/^(\d+)d$/);
+        if (match) {
+          days = parseInt(match[1], 10);
+        }
+      }
+      
+      // Limit days to reasonable values
+      days = Math.min(Math.max(days, 1), 365);
+      
+      const timeseries = await storage.getTimeseriesAnalytics(user.id, days);
+      res.json(timeseries);
+    } catch (error) {
+      console.error("Timeseries analytics error:", error);
+      res.status(500).json({ message: "Failed to fetch timeseries analytics" });
+    }
+  });
+
   // Projects endpoints
   app.get("/api/projects", async (req, res) => {
     try {

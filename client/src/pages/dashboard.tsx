@@ -1,5 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Link } from "wouter";
+import { useState } from "react";
 import { 
   FileText, 
   Zap, 
@@ -23,6 +25,19 @@ interface Analytics {
   totalPatterns: number;
   activeProjects: number;
   totalTimeSaved: number;
+  operationMix: {
+    drilling: number;
+    milling: number;
+    cutting: number;
+    other: number;
+  };
+  validationPassRate: number;
+  avgEstimatedRuntime: number;
+  topPatternImpacts: Array<{
+    type: string;
+    count: number;
+    avgTimeSaving: number;
+  }>;
 }
 
 interface SystemLog {
@@ -34,6 +49,8 @@ interface SystemLog {
 }
 
 export default function Dashboard() {
+  const [timeRange, setTimeRange] = useState("7d");
+  
   const { data: analytics, isLoading: analyticsLoading } = useQuery<Analytics>({
     queryKey: ["/api/analytics"],
   });
@@ -47,28 +64,32 @@ export default function Dashboard() {
       title: "Upload MCR Files",
       description: "Start new analysis",
       icon: Upload,
-      color: "primary",
+      bgColor: "bg-primary/10",
+      iconColor: "text-primary",
       href: "/upload"
     },
     {
       title: "Pattern Detection",
       description: "Find optimizations",
       icon: Search,
-      color: "amber-500",
+      bgColor: "bg-amber-500/10",
+      iconColor: "text-amber-500",
       href: "/analysis"
     },
     {
       title: "Compare Files",
       description: "Analyze differences",
       icon: GitCompare,
-      color: "emerald-500",
+      bgColor: "bg-emerald-500/10",
+      iconColor: "text-emerald-500",
       href: "/comparison"
     },
     {
       title: "Generate MCR",
       description: "Create optimized files",
       icon: Download,
-      color: "blue-500",
+      bgColor: "bg-blue-500/10",
+      iconColor: "text-blue-500",
       href: "/optimization"
     }
   ];
@@ -166,15 +187,20 @@ export default function Dashboard() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>Analysis Activity</CardTitle>
-                <select className="bg-background border border-border rounded-md px-3 py-1 text-sm">
-                  <option>Last 7 days</option>
-                  <option>Last 30 days</option>
-                  <option>Last 3 months</option>
+                <select 
+                  value={timeRange}
+                  onChange={(e) => setTimeRange(e.target.value)}
+                  className="bg-background border border-border rounded-md px-3 py-1 text-sm"
+                  data-testid="time-range-selector"
+                >
+                  <option value="7d">Last 7 days</option>
+                  <option value="30d">Last 30 days</option>
+                  <option value="90d">Last 3 months</option>
                 </select>
               </div>
             </CardHeader>
             <CardContent>
-              <AnalysisChart />
+              <AnalysisChart timeRange={timeRange} />
             </CardContent>
           </Card>
         </div>
@@ -236,20 +262,20 @@ export default function Dashboard() {
             {quickActions.map((action) => {
               const Icon = action.icon;
               return (
-                <Button
+                <Link
                   key={action.title}
-                  variant="outline"
-                  className="flex items-center space-x-3 p-4 h-auto justify-start"
+                  href={action.href}
+                  className="flex items-center space-x-3 p-4 h-auto justify-start border border-border rounded-md hover:bg-accent hover:text-accent-foreground transition-colors"
                   data-testid={`quick-action-${action.title.toLowerCase().replace(/\s+/g, '-')}`}
                 >
-                  <div className={`w-10 h-10 bg-${action.color}/10 rounded-lg flex items-center justify-center`}>
-                    <Icon className={`w-5 h-5 text-${action.color}`} />
+                  <div className={`w-10 h-10 ${action.bgColor} rounded-lg flex items-center justify-center`}>
+                    <Icon className={`w-5 h-5 ${action.iconColor}`} />
                   </div>
                   <div className="text-left">
                     <p className="text-sm font-medium text-foreground">{action.title}</p>
                     <p className="text-xs text-muted-foreground">{action.description}</p>
                   </div>
-                </Button>
+                </Link>
               );
             })}
           </div>
